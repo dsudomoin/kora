@@ -700,21 +700,21 @@ public class ModelGenerator extends AbstractJavaGenerator<ModelsMap> {
             return CodeBlock.of("parser -> switch (parser.currentToken()) {\n"
                                 + "  case VALUE_NULL -> null;\n"
                                 + "  case VALUE_STRING -> parser.getString();\n"
-                                + "  default -> throw new $T(parser, $S + parser.currentToken());\n"
+                                + "  case null, default -> throw new $T(parser, $S + parser.currentToken());\n"
                                 + "}", streamReadException, "Expecting VALUE_STRING token, got ");
         }
         if (enumValueType.equals(TypeName.INT.box())) {
             return CodeBlock.of("parser -> switch (parser.currentToken()) {\n"
                                 + "  case VALUE_NULL -> null;\n"
                                 + "  case VALUE_NUMBER_INT -> parser.getIntValue();\n"
-                                + "  default -> throw new $T(parser, $S + parser.currentToken());\n"
+                                + "  case null, default -> throw new $T(parser, $S + parser.currentToken());\n"
                                 + "}", streamReadException, "Expecting VALUE_NUMBER_INT token, got ");
         }
         if (enumValueType.equals(TypeName.LONG.box())) {
             return CodeBlock.of("parser -> switch (parser.currentToken()) {\n"
                                 + "  case VALUE_NULL -> null;\n"
                                 + "  case VALUE_NUMBER_INT -> parser.getLongValue();\n"
-                                + "  default -> throw new $T(parser, $S + parser.currentToken());\n"
+                                + "  case null, default -> throw new $T(parser, $S + parser.currentToken());\n"
                                 + "}", streamReadException, "Expecting VALUE_NUMBER_INT token, got ");
         }
         throw new IllegalStateException(unsupportedEnumJsonValueTypeError(enumValueType));

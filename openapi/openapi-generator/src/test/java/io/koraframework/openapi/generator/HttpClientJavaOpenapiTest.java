@@ -501,6 +501,10 @@ public class HttpClientJavaOpenapiTest extends BaseJavaOpenapiTest {
             .compile();
 
         var model = packageName + ".model.";
+        var enumModule = cl.loadClass(model + "Shape__NestedEnumMapperModule");
+        var enumMappers = java.lang.reflect.Proxy.newProxyInstance(enumModule.getClassLoader(), new Class<?>[]{enumModule}, java.lang.reflect.InvocationHandler::invokeDefault);
+        var kindReader = (io.koraframework.json.common.JsonReader<?>) enumModule.getMethod("kindEnumJsonReader").invoke(enumMappers);
+        assertThrows(tools.jackson.core.exc.StreamReadException.class, () -> kindReader.read(new byte[0]));
         var kind = cl.loadClass(model + "Shape$KindEnum");
         var unit = cl.loadClass(model + "Shape$UnitEnum");
         // the shared enum has the values of the parent, the values a subtype adds and the mapping names the parent misses
