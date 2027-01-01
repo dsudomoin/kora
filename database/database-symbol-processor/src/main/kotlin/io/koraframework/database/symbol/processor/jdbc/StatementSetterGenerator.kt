@@ -95,7 +95,7 @@ object StatementSetterGenerator {
                     } else {
                         val mapperName = parameterMappers.get(JdbcTypes.jdbcParameterColumnMapper, field.type, field.property)
                         for (idx in sqlParameter.sqlIndexes) {
-                            addStatement("%N.set(_stmt, %L, %L)", mapperName, idx + 1, "$parameterName.${field.accessor(field.isNullable && field.parentNullable)}")
+                            addStatement("%N.set(_stmt, %L, %N%L%L)", mapperName, idx + 1, parameterName, receiverCall, field.accessor(parameter.type.isMarkedNullable || field.parentNullable))
                         }
                     }
                 }
