@@ -434,6 +434,32 @@ abstract class AbstractS3ClientTest {
         }
 
         @Test
+        void testPutObjectWithContentEncoding() {
+            var key = UUID.randomUUID().toString();
+            var content = randomBytes(1024 * 100);
+            var writer = new S3Client.ContentWriter() {
+                @Override
+                public void write(OutputStream os) throws IOException {
+                    os.write(content);
+                }
+
+                @Override
+                public long length() {
+                    return content.length;
+                }
+            };
+            var args = new io.koraframework.s3.client.kora.model.request.PutObjectArgs();
+            args.contentEncoding = "br";
+            try {
+                s3Client().putObject(credentials, "test", key, args, writer);
+
+                assertThat(s3Client().headObject(credentials, "test", key).headers().getFirst("content-encoding")).endsWith("br");
+            } finally {
+                s3Client().deleteObject(credentials, "test", key);
+            }
+        }
+
+        @Test
         void testPutObjectByteArray() throws Exception {
             var key = UUID.randomUUID().toString();
             var content = randomBytes(1024 * 1024 * 8);

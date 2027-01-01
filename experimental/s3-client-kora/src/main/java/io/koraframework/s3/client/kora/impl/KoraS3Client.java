@@ -268,6 +268,11 @@ public class KoraS3Client implements S3Client {
                 if (args != null) {
                     args.writeHeadersMap(headersMap);
                     args.writeHeaders(headers);
+                    if (args.contentEncoding != null) {
+                        var contentEncoding = "aws-chunked," + args.contentEncoding;
+                        headersMap.put("content-encoding", contentEncoding);
+                        headers.set("content-encoding", contentEncoding);
+                    }
                 }
                 var uri = this.uriHelper.uri(bucket, key, null);
                 var signer = signer(credentials);
