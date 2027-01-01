@@ -75,7 +75,7 @@ public final class DbSchedulingGenerator {
         var component = component(type, method)
             .addParameter(SchedulingAnnotationProcessor.zoneIdParameter());
 
-        if (configName.isEmpty()) {
+        if (configName.isBlank()) {
             if (cron == null || cron.isBlank()) {
                 throw new ProcessingErrorException("Either value() or config() annotation parameter must be provided", method, trigger.triggerAnnotation());
             }
@@ -105,7 +105,7 @@ public final class DbSchedulingGenerator {
         var component = component(type, method);
         var parameters = Stream.concat(optionalParameters.stream(), Stream.of("delay")).toList();
 
-        if (configName.isEmpty()) {
+        if (configName.isBlank()) {
             if (delay == null || delay == 0) {
                 throw new ProcessingErrorException("Either delay() or config() annotation parameter must be provided", method, trigger.triggerAnnotation());
             }

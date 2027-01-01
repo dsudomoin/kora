@@ -29,6 +29,7 @@ import java.lang.reflect.Proxy;
 import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -296,6 +297,27 @@ class SchedulingAnnotationProcessorTest extends AbstractAnnotationProcessorTest 
 
         var draw = loadGraphDraw("JobApplication");
         assertThat(draw.findNodesByType(ZoneId.class, SchedulingModule.class)).hasSize(zoneComponent ? 1 : 0);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "jdk.annotation.ScheduleJdkAtFixedRate",
+        "jdk.annotation.ScheduleJdkWithFixedDelay",
+        "jdk.annotation.ScheduleJdkOnce",
+        "db.scheduler.annotation.ScheduleDbWithCron",
+        "db.scheduler.annotation.ScheduleDbWithFixedDelay",
+        "db.scheduler.annotation.ScheduleDbOnce"
+    })
+    public void testBlankConfigPathIsNotASchedule(String annotation) {
+        var cr = compile(List.of(new SchedulingAnnotationProcessor()), """
+            public class TestClass {
+                @io.koraframework.scheduling.%s(config = " ")
+                public void job() {}
+            }
+            """.formatted(annotation));
+
+        assertThat(cr.isFailed()).isTrue();
+        assertThat(cr.errors()).anySatisfy(e -> assertThat(e.getMessage(Locale.ROOT)).contains("config() annotation parameter must be provided"));
     }
 
     @Test
