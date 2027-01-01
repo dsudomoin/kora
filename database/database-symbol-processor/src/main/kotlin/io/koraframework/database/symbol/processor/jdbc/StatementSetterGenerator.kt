@@ -67,11 +67,12 @@ object StatementSetterGenerator {
                     if (sqlParameter == null || sqlParameter.sqlIndexes.isEmpty()) {
                         continue
                     }
+                    val value = CodeBlock.of("%N%L%L", parameterName, receiverCall, field.accessor(parameter.type.isMarkedNullable || field.parentNullable))
                     val nativeType = JdbcNativeTypes.findNativeType(field.type.toTypeName())
                     val mapping = field.mapping.getMapping(JdbcTypes.jdbcParameterColumnMapper)
                     if (nativeType != null && mapping == null) {
-                        if (parameter.type.isMarkedNullable || field.type.isMarkedNullable) {
-                            controlFlow("%N%L%L.let", parameterName, receiverCall, field.accessor(parameter.type.isMarkedNullable || field.parentNullable)) {
+                        if (parameter.type.isMarkedNullable || field.isNullable) {
+                            controlFlow("%L.let", value) {
                                 controlFlow("if (it == null)") {
                                     for (idx in sqlParameter.sqlIndexes) {
                                         add(nativeType.bindNull("_stmt", idx + 1)).add("\n")
@@ -84,7 +85,7 @@ object StatementSetterGenerator {
                             }
                         } else {
                             for (idx in sqlParameter.sqlIndexes) {
-                                add(nativeType.bind("_stmt", "$parameterName.${field.accessor(field.isNullable && field.parentNullable)}", idx + 1)).add("\n")
+                                add(nativeType.bind("_stmt", value.toString(), idx + 1)).add("\n")
                             }
                         }
                     } else if (mapping?.mapper != null) {
@@ -95,7 +96,7 @@ object StatementSetterGenerator {
                     } else {
                         val mapperName = parameterMappers.get(JdbcTypes.jdbcParameterColumnMapper, field.type, field.property)
                         for (idx in sqlParameter.sqlIndexes) {
-                            addStatement("%N.set(_stmt, %L, %L)", mapperName, idx + 1, "$parameterName.${field.accessor(field.isNullable && field.parentNullable)}")
+                            addStatement("%N.set(_stmt, %L, %L)", mapperName, idx + 1, value)
                         }
                     }
                 }

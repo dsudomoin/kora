@@ -100,7 +100,7 @@ public class JdkSchedulingGenerator {
         var componentMethod = component(type, method, jobClassName);
         var parameters = Stream.concat(optionalParameters.stream(), Stream.of(requiredParameter)).toList();
 
-        if (configName.isEmpty()) {
+        if (configName.isBlank()) {
             if (required == null || required == 0) {
                 throw new ProcessingErrorException("Either " + requiredParameter + "() or config() annotation parameter must be provided", method, trigger.triggerAnnotation());
             }
@@ -124,7 +124,7 @@ public class JdkSchedulingGenerator {
             }
         }
         componentMethod.addStatement("return new $T(telemetry, service, () -> object.get().$N(), $L, $L)", jobClassName, method.getSimpleName(), String.join(", ", parameters),
-            configName.isEmpty() ? "true" : "config.enabled()");
+            configName.isBlank() ? "true" : "config.enabled()");
         module.addMethod(componentMethod.build());
     }
 

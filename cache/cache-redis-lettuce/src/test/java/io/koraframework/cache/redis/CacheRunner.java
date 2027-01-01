@@ -10,6 +10,7 @@ import io.koraframework.redis.lettuce.telemetry.*;
 import io.koraframework.redis.lettuce.telemetry.$LettuceTelemetryConfig_ConfigValueMapper;
 import io.koraframework.redis.lettuce.telemetry.$LettuceTelemetryConfig_LettuceMetricsConfig_ConfigValueMapper;
 import io.koraframework.test.redis.RedisParams;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assertions;
 
@@ -118,6 +119,22 @@ public abstract class CacheRunner extends Assertions implements LettuceRedisCach
 
     protected DummyCache createCache(RedisParams redisParams) throws Exception {
         return createDummyCache(redisParams, null, null);
+    }
+
+    protected DummyCache createCache(RedisParams redisParams, MeterRegistry meterRegistry) throws Exception {
+        var telemetry = defaultRedisCacheTelemetryFactory(null, meterRegistry, null, null);
+        var metrics = new RedisCacheTelemetryConfig.RedisCacheMetricsConfig() {
+            @Override
+            public boolean enabled() {
+                return true;
+            }
+        };
+        return createCache(redisParams, (configPath, cacheImpl, config) -> telemetry.get(configPath, cacheImpl,
+            new $RedisCacheTelemetryConfig_ConfigValueMapper.RedisCacheTelemetryConfig_Impl(config.logging(), config.tracing(), metrics)));
+    }
+
+    protected DummyCache createCache(RedisParams redisParams, RedisCacheTelemetryFactory telemetryFactory) throws Exception {
+        return new DummyCache(getConfig(null, null), createLettuce(redisParams), telemetryFactory, stringRedisCacheKeyMapper(), stringRedisCacheValueMapper());
     }
 
     protected DummyCache createCacheExpireWrite(RedisParams redisParams, Duration expireWrite) throws Exception {

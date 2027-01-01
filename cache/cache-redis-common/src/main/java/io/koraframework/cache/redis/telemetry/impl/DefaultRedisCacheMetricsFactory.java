@@ -106,8 +106,7 @@ public class DefaultRedisCacheMetricsFactory {
         protected Timer.Builder createMetricOperationDuration(DurationKey metricKey,
                                                               RedisCacheTelemetry.Operation operation,
                                                               @Nullable Throwable error) {
-            var errorType = error == null ? null : error.getClass();
-            var tags = createMetricTags(operation, MetricTags.errorType(errorType), metricKey.extraTags());
+            var tags = createMetricTags(operation, MetricTags.errorType(metricKey.errorType()), metricKey.extraTags());
 
             return Timer.builder("cache.operation.duration")
                 .serviceLevelObjectives(context.config().metrics().slo())

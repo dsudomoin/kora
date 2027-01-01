@@ -52,7 +52,8 @@ public class KoraS3Client implements S3Client {
     public HeadObjectResult headObject(S3Credentials credentials, String bucket, String key, @Nullable HeadObjectArgs args, boolean required) throws S3ClientException {
         var observation = this.telemetry.observe("HeadObject", bucket);
         observation.observeKey(key);
-        return Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        return scope
             .call(() -> {
                 var headers = HttpHeaders.of();
                 var headersMap = new HashMap<String, String>();
@@ -91,13 +92,10 @@ public class KoraS3Client implements S3Client {
                         throw new S3ClientResponseException("Unexpected response from s3: code=%s".formatted(rs.code()), rs.code());
                     }
                 } catch (S3ClientException e) {
-                    observation.observeError(e);
                     throw e;
                 } catch (Exception e) {
-                    observation.observeError(e);
+                    scope.observeError(e);
                     throw new S3ClientUnknownException(e);
-                } finally {
-                    observation.end();
                 }
             });
     }
@@ -107,7 +105,8 @@ public class KoraS3Client implements S3Client {
     public GetObjectResult getObject(S3Credentials credentials, String bucket, String key, @Nullable GetObjectArgs args, boolean required) {
         var observation = this.telemetry.observe("GetObject", bucket);
         observation.observeKey(key);
-        return Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        return scope
             .call(() -> {
                 var headers = HttpHeaders.of();
                 var headersMap = new HashMap<String, String>();
@@ -143,13 +142,10 @@ public class KoraS3Client implements S3Client {
                         }
                     }
                 } catch (S3ClientException e) {
-                    observation.observeError(e);
                     throw e;
                 } catch (Exception e) {
-                    observation.observeError(e);
+                    scope.observeError(e);
                     throw new S3ClientUnknownException(e);
-                } finally {
-                    observation.end();
                 }
             });
     }
@@ -159,7 +155,8 @@ public class KoraS3Client implements S3Client {
     public void deleteObject(S3Credentials credentials, String bucket, String key, @Nullable DeleteObjectArgs args) throws S3ClientException {
         var observation = this.telemetry.observe("DeleteObject", bucket);
         observation.observeKey(key);
-        Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        scope
             .run(() -> {
                 var headers = HttpHeaders.of();
                 var headersMap = new HashMap<String, String>();
@@ -175,7 +172,7 @@ public class KoraS3Client implements S3Client {
                 this.signRequest(signer(credentials), "DELETE", uri, queryMap, headersMap, S3RequestSigner.EMPTY_PAYLOAD_SHA256_HEX, headers);
 
                 var request = HttpClientRequest.of("DELETE", uri, "/{bucket}/{key}", headers, HttpBody.empty(), this.config.requestTimeout());
-                this.execute(observation, request, (rs, body) -> {
+                this.execute(scope, request, (rs, body) -> {
                     if (rs.code() == 204) {
                         return null;
                     }
@@ -190,7 +187,8 @@ public class KoraS3Client implements S3Client {
     @Override
     public void deleteObjects(S3Credentials credentials, String bucket, List<String> keys) throws S3ClientException {
         var observation = this.telemetry.observe("DeleteObjects", bucket);
-        Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        scope
             .run(() -> {
                 var xml = DeleteObjectsRequest.toXml(keys.stream().map(DeleteObjectsRequest.S3Object::new)::iterator);
                 var payloadSha256 = DigestUtils.sha256(xml, 0, xml.length).hex();
@@ -203,7 +201,7 @@ public class KoraS3Client implements S3Client {
 
                 var request = HttpClientRequest.of("POST", uri, "/{bucket}", headers, HttpBody.of(xml), this.config.requestTimeout());
 
-                this.execute(observation, request, (rs, body) -> {
+                this.execute(scope, request, (rs, body) -> {
                     if (rs.code() == HttpURLConnection.HTTP_OK) {
                         var result = DeleteObjectsResult.fromXml(body.asInputStream());
                         if (!result.errors().isEmpty()) {
@@ -223,7 +221,8 @@ public class KoraS3Client implements S3Client {
     public String putObject(S3Credentials credentials, String bucket, String key, @Nullable PutObjectArgs args, byte[] data, int off, int len) throws S3ClientException {
         var observation = this.telemetry.observe("PutObject", bucket);
         observation.observeKey(key);
-        return Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        return scope
             .call(() -> {
                 var sha256 = DigestUtils.sha256(data, off, len);
                 var sha256Hex = sha256.hex();
@@ -245,7 +244,7 @@ public class KoraS3Client implements S3Client {
                 headers.set("x-amz-checksum-sha256", sha256Base64);
 
                 var request = HttpClientRequest.of("PUT", uri, "/{bucket}/{key}", headers, httpBody, this.config.requestTimeout());
-                return this.execute(observation, request, (rs, body) -> {
+                return this.execute(scope, request, (rs, body) -> {
                     if (rs.code() == HttpURLConnection.HTTP_OK) {
                         return rs.headers().getFirst("ETag");
                     }
@@ -258,17 +257,21 @@ public class KoraS3Client implements S3Client {
     public String putObject(S3Credentials credentials, String bucket, String key, @Nullable PutObjectArgs args, ContentWriter contentWriter) throws S3ClientException {
         var observation = this.telemetry.observe("PutObject", bucket);
         observation.observeKey(key);
-        return Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        return scope
             .call(() -> {
                 var length = contentWriter.length();
                 var payloadSha256Hex = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER";
                 var headersMap = chunkedUploadHeaders(length);
                 var headers = HttpHeaders.of();
-                headersMap.forEach(headers::set);
                 if (args != null) {
                     args.writeHeadersMap(headersMap);
                     args.writeHeaders(headers);
+                    if (args.contentEncoding != null) {
+                        headersMap.put("content-encoding", "aws-chunked," + args.contentEncoding);
+                    }
                 }
+                headersMap.forEach(headers::set);
                 var uri = this.uriHelper.uri(bucket, key, null);
                 var signer = signer(credentials);
                 var signature = this.signRequest(signer, "PUT", uri, S3RequestSigner.EMPTY_QUERY, headersMap, payloadSha256Hex, headers);
@@ -283,7 +286,7 @@ public class KoraS3Client implements S3Client {
                     null
                 );
                 var request = HttpClientRequest.of("PUT", uri, "/{bucket}/{key}", headers, httpBody, this.config.requestTimeout());
-                return this.execute(observation, request, (rs, body) -> {
+                return this.execute(scope, request, (rs, body) -> {
                     if (rs.code() == HttpURLConnection.HTTP_OK) {
                         return rs.headers().getFirst("ETag");
                     }
@@ -343,7 +346,8 @@ public class KoraS3Client implements S3Client {
 
     private ListBucketResult listInternal(S3Credentials credentials, String bucket, @Nullable ListObjectsArgs args) {
         var observation = this.telemetry.observe("ListObjectsV2", bucket);
-        return Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        return scope
             .call(() -> {
                 try {
                     var pathBuilder = new StringBuilder("list-type=2");
@@ -402,13 +406,10 @@ public class KoraS3Client implements S3Client {
                         throw parseS3Exception(rs, body);
                     }
                 } catch (S3ClientException e) {
-                    observation.observeError(e);
                     throw e;
                 } catch (Throwable e) {
-                    observation.observeError(e);
+                    scope.observeError(e);
                     throw new S3ClientUnknownException(e);
-                } finally {
-                    observation.end();
                 }
             });
     }
@@ -418,7 +419,8 @@ public class KoraS3Client implements S3Client {
     public String createMultipartUpload(S3Credentials credentials, String bucket, String key, @Nullable CreateMultipartUploadArgs args) throws S3ClientException {
         var observation = this.telemetry.observe("CreateMultipartUpload", bucket);
         observation.observeKey(key);
-        return Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        return scope
             .call(() -> {
                 var headers = HttpHeaders.of();
                 var headersMap = new HashMap<String, String>();
@@ -435,7 +437,7 @@ public class KoraS3Client implements S3Client {
                 this.signRequest(signer(credentials), "POST", uri, new TreeMap<>(Map.of("uploads", "true")), headersMap, S3RequestSigner.EMPTY_PAYLOAD_SHA256_HEX, headers);
 
                 var request = HttpClientRequest.of("POST", uri, "/{bucket}?uploads=true", headers, HttpBody.empty(), this.config.requestTimeout());
-                return this.execute(observation, request, (rs, body) -> {
+                return this.execute(scope, request, (rs, body) -> {
                     if (rs.code() == HttpURLConnection.HTTP_OK) {
                         var result = InitiateMultipartUploadResult.fromXml(body.asInputStream());
                         observation.observeUploadId(result.uploadId());
@@ -450,7 +452,8 @@ public class KoraS3Client implements S3Client {
     public void abortMultipartUpload(S3Credentials credentials, String bucket, String key, String uploadId, @Nullable AbortMultipartUploadArgs args) throws S3ClientException {
         var observation = this.telemetry.observe("AbortMultipartUpload", bucket);
         observation.observeKey(key);
-        Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        scope
             .run(() -> {
                 var uri = this.uriHelper.uri(bucket, key, "uploadId=" + uploadId);
                 var headersMap = new HashMap<String, String>();
@@ -462,7 +465,7 @@ public class KoraS3Client implements S3Client {
                 this.signRequest(signer(credentials), "DELETE", uri, new TreeMap<>(Map.of("uploadId", uploadId)), headersMap, S3RequestSigner.EMPTY_PAYLOAD_SHA256_HEX, headers);
 
                 var request = HttpClientRequest.of("DELETE", uri, "/{bucket}/{key}?uploadId={uploadId}", headers, HttpBody.empty(), this.config.requestTimeout());
-                this.execute(observation, request, (rs, body) -> {
+                this.execute(scope, request, (rs, body) -> {
                     if (rs.code() == HttpURLConnection.HTTP_NO_CONTENT) {
                         return null;
                     }
@@ -475,7 +478,8 @@ public class KoraS3Client implements S3Client {
     public String completeMultipartUpload(S3Credentials credentials, String bucket, String key, String uploadId, List<UploadedPart> parts, @Nullable CompleteMultipartUploadArgs args) throws S3ClientException {
         var observation = this.telemetry.observe("CompleteMultipartUpload", bucket);
         observation.observeKey(key);
-        return Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        return scope
             .call(() -> {
                 var rqParts = new ArrayList<CompleteMultipartUploadRequest.Part>();
                 for (var part : parts) {
@@ -506,7 +510,7 @@ public class KoraS3Client implements S3Client {
                 headers.set("x-amz-mp-object-size", completeSize);
 
                 var request = HttpClientRequest.of("POST", uri, "/{bucket}/{key}?uploadId={uploadId}", headers, HttpBody.of("text/xml", xml), this.config.requestTimeout());
-                return this.execute(observation, request, (rs, body) -> {
+                return this.execute(scope, request, (rs, body) -> {
                     if (rs.code() == HttpURLConnection.HTTP_OK) {
                         var result = CompleteMultipartUploadResult.fromXml(body.asInputStream());
                         return result.etag();
@@ -519,7 +523,8 @@ public class KoraS3Client implements S3Client {
     @Override
     public ListMultipartUploadsResult listMultipartUploads(S3Credentials credentials, String bucket, @Nullable ListMultipartUploadsArgs args) throws S3ClientException {
         var observation = this.telemetry.observe("ListMultipartUploads", bucket);
-        return Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        return scope
             .call(() -> {
                 var headers = HttpHeaders.of();
                 var headersMap = new HashMap<String, String>();
@@ -563,13 +568,10 @@ public class KoraS3Client implements S3Client {
                         throw KoraS3Client.parseS3Exception(rs, body);
                     }
                 } catch (S3ClientException e) {
-                    observation.observeError(e);
                     throw e;
                 } catch (Exception e) {
-                    observation.observeError(e);
+                    scope.observeError(e);
                     throw new S3ClientUnknownException(e);
-                } finally {
-                    observation.end();
                 }
             });
 
@@ -579,7 +581,8 @@ public class KoraS3Client implements S3Client {
     public UploadedPart uploadPart(S3Credentials credentials, String bucket, String key, String uploadId, int partNumber, UploadPartArgs args, byte[] data, int off, int len) throws S3ClientException {
         var observation = this.telemetry.observe("UploadPart", bucket);
         observation.observeKey(key);
-        return Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        return scope
             .call(() -> {
                 var sha256 = DigestUtils.sha256(data, off, len);
                 var sha256Hex = sha256.hex();
@@ -604,7 +607,7 @@ public class KoraS3Client implements S3Client {
                 headers.set("x-amz-checksum-sha256", sha256Base64);
 
                 var request = HttpClientRequest.of("PUT", uri, "/{bucket}/{key}?partNumber={partNumber}&uploadId={uploadId}", headers, httpBody, this.config.requestTimeout());
-                return this.execute(observation, request, (rs, body) -> {
+                return this.execute(scope, request, (rs, body) -> {
                     if (rs.code() == HttpURLConnection.HTTP_OK) {
                         var etag = rs.headers().getFirst("ETag");
                         return new UploadedPart(
@@ -620,7 +623,8 @@ public class KoraS3Client implements S3Client {
     public UploadedPart uploadPart(S3Credentials credentials, String bucket, String key, String uploadId, int partNumber, UploadPartArgs args, ContentWriter contentWriter) throws S3ClientException {
         var observation = this.telemetry.observe("UploadPart", bucket);
         observation.observeKey(key);
-        return Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        return scope
             .call(() -> {
                 var len = contentWriter.length();
                 var payloadSha256Hex = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER";
@@ -648,7 +652,7 @@ public class KoraS3Client implements S3Client {
                     null
                 );
                 var request = HttpClientRequest.of("PUT", uri, "/{bucket}/{key}?partNumber={partNumber}&uploadId={uploadId}", headers, httpBody, this.config.requestTimeout());
-                return this.execute(observation, request, (rs, body) -> {
+                return this.execute(scope, request, (rs, body) -> {
                     if (rs.code() == HttpURLConnection.HTTP_OK) {
                         var etag = rs.headers().getFirst("ETag");
                         return new UploadedPart(
@@ -664,7 +668,8 @@ public class KoraS3Client implements S3Client {
     public ListPartsResult listParts(S3Credentials credentials, String bucket, String key, String uploadId, @Nullable ListPartsArgs args) throws S3ClientException {
         var observation = this.telemetry.observe("ListParts", bucket);
         observation.observeKey(key);
-        return Observation.scoped(observation)
+        var scope = new ObservedScope(observation);
+        return scope
             .call(() -> {
                 var headers = HttpHeaders.of();
                 var headersMap = new HashMap<String, String>();
@@ -682,7 +687,7 @@ public class KoraS3Client implements S3Client {
                 this.signRequest(signer(credentials), "GET", uri, queryParams, headersMap, S3RequestSigner.EMPTY_PAYLOAD_SHA256_HEX, headers);
 
                 var request = HttpClientRequest.of("GET", uri, "/{bucket}/{key}?uploadId={uploadId}", headers, HttpBody.empty(), this.config.requestTimeout());
-                return this.execute(observation, request, (rs, body) -> {
+                return this.execute(scope, request, (rs, body) -> {
                     if (rs.code() == HttpURLConnection.HTTP_OK) {
                         var listPartsResult = io.koraframework.s3.client.kora.impl.xml.ListPartsResult.fromXml(body.asInputStream());
                         observation.observeUploadId(listPartsResult.uploadId());
@@ -711,20 +716,17 @@ public class KoraS3Client implements S3Client {
             });
     }
 
-    private <T> T execute(S3ClientObservation observation, HttpClientRequest request, ResponseHandler<T> handler) {
+    private <T> T execute(ObservedScope scope, HttpClientRequest request, ResponseHandler<T> handler) {
         try (var rs = this.httpClient.execute(request);
              var body = rs.body()) {
-            observation.observeAwsRequestId(rs.headers().getFirst("X-Amz-Request-Id"));
-            observation.observeAwsExtendedId(rs.headers().getFirst("x-amz-id-2"));
+            scope.observation.observeAwsRequestId(rs.headers().getFirst("X-Amz-Request-Id"));
+            scope.observation.observeAwsExtendedId(rs.headers().getFirst("x-amz-id-2"));
             return handler.handle(rs, body);
         } catch (S3ClientException e) {
-            observation.observeError(e);
             throw e;
         } catch (Throwable e) {
-            observation.observeError(e);
+            scope.observeError(e);
             throw new S3ClientUnknownException(e);
-        } finally {
-            observation.end();
         }
     }
 
@@ -735,6 +737,44 @@ public class KoraS3Client implements S3Client {
         headers.set("host", uri.getAuthority());
         headers.set("x-amz-content-sha256", payloadSha256Hex);
         return signature;
+    }
+
+    private static final class ObservedScope {
+
+        private final S3ClientObservation observation;
+        private boolean errorObserved;
+
+        private ObservedScope(S3ClientObservation observation) {
+            this.observation = observation;
+        }
+
+        void observeError(Throwable error) {
+            if (!this.errorObserved) {
+                this.errorObserved = true;
+                this.observation.observeError(error);
+            }
+        }
+
+        <T> T call(ScopedValue.CallableOp<T, RuntimeException> operation) {
+            return Observation.scoped(this.observation)
+                .call(() -> {
+                    try {
+                        return operation.call();
+                    } catch (Throwable e) {
+                        this.observeError(e);
+                        throw e;
+                    } finally {
+                        this.observation.end();
+                    }
+                });
+        }
+
+        void run(Runnable operation) {
+            this.call(() -> {
+                operation.run();
+                return null;
+            });
+        }
     }
 
     private static S3RequestSigner signer(S3Credentials credentials) {

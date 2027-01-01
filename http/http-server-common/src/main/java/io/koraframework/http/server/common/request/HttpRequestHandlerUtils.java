@@ -219,8 +219,7 @@ public final class HttpRequestHandlerUtils {
      * Headers: String, Integer, Long, Double, BigInteger, BigDecimal, UUID
      */
     public static String parseHeaderString(HttpServerRequest request, String name) throws HttpServerResponseException {
-        var result = required(request.headers().getAll(name), "Header", name);
-        return String.join(", ", result);
+        return required(parseHeaderStringNullable(request, name), "Header", name);
     }
 
     @Nullable

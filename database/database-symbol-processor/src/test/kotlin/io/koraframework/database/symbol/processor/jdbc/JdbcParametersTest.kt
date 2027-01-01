@@ -475,4 +475,54 @@ class JdbcParametersTest : AbstractJdbcRepositoryTest() {
         verify(executor.preparedStatement).setString(3, "m")
         verify(executor.preparedStatement).setString(4, "i")
     }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun testNullableEntityWithColumnMapperFromGraph() {
+        allWarningsAsErrors = true
+        val mapper = Mockito.mock(JdbcParameterColumnMapper::class.java) as JdbcParameterColumnMapper<java.math.BigInteger>
+        val repository = compile(
+            listOf(mapper), """
+            @Repository
+            interface TestRepository : JdbcRepository {
+                @Query("INSERT INTO test(id, inner_value) VALUES (:entity.id, :entity.inner.innerValue)")
+                fun insert(entity: TestEntity?)
+            }
+            """.trimIndent(), """
+            data class TestEntity(val id: java.math.BigInteger, @Embedded val inner: Inner) {
+                data class Inner(val innerValue: java.math.BigInteger)
+            }
+            """.trimIndent()
+        )
+
+        repository.invoke<Any>("insert", new("TestEntity", java.math.BigInteger.ONE, new("TestEntity\$Inner", java.math.BigInteger.TWO)))
+        repository.invoke<Any>("insert", null)
+
+        verify(mapper).set(executor.preparedStatement, 1, java.math.BigInteger.ONE)
+        verify(mapper).set(executor.preparedStatement, 2, java.math.BigInteger.TWO)
+        verify(mapper).set(executor.preparedStatement, 1, null)
+        verify(mapper).set(executor.preparedStatement, 2, null)
+    }
+
+    @Test
+    fun testNullEmbeddedWithNonNullNativeColumn() {
+        allWarningsAsErrors = true
+        val repository = compile(
+            listOf<Any>(), """
+            @Repository
+            interface TestRepository : JdbcRepository {
+                @Query("INSERT INTO test(id, inner_value) VALUES (:entity.id, :entity.inner.innerValue)")
+                fun insert(entity: TestEntity)
+            }
+            """.trimIndent(), """
+            data class TestEntity(val id: Long, @Embedded val inner: Inner?) {
+                data class Inner(val innerValue: Long)
+            }
+            """.trimIndent()
+        )
+
+        repository.invoke<Any>("insert", new("TestEntity", 1L, null))
+
+        verify(executor.preparedStatement).setNull(2, java.sql.Types.BIGINT)
+    }
 }

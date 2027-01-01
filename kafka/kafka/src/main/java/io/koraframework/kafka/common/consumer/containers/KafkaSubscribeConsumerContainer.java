@@ -20,12 +20,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.helpers.NOPLogger;
 
-import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -91,8 +89,8 @@ public final class KafkaSubscribeConsumerContainer<K, V> implements GeneratedLis
                 .log("{} started in {}", listenerLogName, TimeUtils.tookForLogging(started));
 
             boolean isFirstPoll = true;
-            KafkaConsumerPollObservation observation = null;
             while (isActive.get()) {
+                KafkaConsumerPollObservation observation = null;
                 try {
                     observation = this.telemetry.observePoll();
                     final ConsumerRecords<K, V> records;
@@ -109,11 +107,7 @@ public final class KafkaSubscribeConsumerContainer<K, V> implements GeneratedLis
                     backoffTimeout.set(config.backoffTimeout().toMillis());
                 } catch (WakeupException ignore) {
                 } catch (Exception e) {
-                    if (observation != null) {
-                        observation.observeError(e);
-                        observation.end();
-                    }
-
+                    KafkaContainerUtils.observePollFailure(logger, this.listenerConfig, listenerLogName, observation, e);
                     KafkaContainerUtils.backOff(logger, this.listenerConfig, listenerLogName, backoffTimeout);
                     break;
                 }
@@ -171,7 +165,7 @@ public final class KafkaSubscribeConsumerContainer<K, V> implements GeneratedLis
             }
             consumers.clear();
             if (executorService != null) {
-                if (!shutdownExecutorService(executorService, config.shutdownWait())) {
+                if (!KafkaContainerUtils.shutdownExecutorService(logger, this.listenerConfig, executorService, config.shutdownWait())) {
                     logger.atWarn()
                         .addKeyValue("listenerName", this.listenerConfig)
                         .log("KafkaListener failed completing graceful shutdown in {}", config.shutdownWait());
@@ -181,28 +175,6 @@ public final class KafkaSubscribeConsumerContainer<K, V> implements GeneratedLis
             logger.atInfo()
                 .addKeyValue("listenerName", this.listenerConfig)
                 .log("KafkaListener stopped in {}", TimeUtils.tookForLogging(started));
-        }
-    }
-
-    private boolean shutdownExecutorService(ExecutorService executorService, Duration shutdownAwait) {
-        boolean terminated = executorService.isTerminated();
-        if (!terminated) {
-            executorService.shutdown();
-            try {
-                logger.atDebug()
-                    .addKeyValue("listenerName", this.listenerConfig)
-                    .log("KafkaListener awaiting graceful shutdown...");
-                terminated = executorService.awaitTermination(shutdownAwait.toMillis(), TimeUnit.MILLISECONDS);
-                if (!terminated) {
-                    executorService.shutdownNow();
-                }
-                return terminated;
-            } catch (InterruptedException e) {
-                executorService.shutdownNow();
-                return false;
-            }
-        } else {
-            return true;
         }
     }
 

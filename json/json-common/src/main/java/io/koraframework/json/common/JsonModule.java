@@ -241,7 +241,7 @@ public interface JsonModule {
         return parser -> switch (parser.currentToken()) {
             case VALUE_NULL -> null;
             case VALUE_STRING -> parser.getBinaryValue();
-            default -> throw JsonReadErrors.unexpectedValue(parser, "json", "a base64 string");
+            case null, default -> throw JsonReadErrors.unexpectedValue(parser, "json", "a base64 string");
         };
     }
 

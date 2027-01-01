@@ -332,4 +332,74 @@ class HttpClientQueryParametersTest : AbstractHttpClientTest() {
         client.invoke<Unit>("request", listOf("test1", null))
         Mockito.verify(httpClient).execute(Mockito.argThat { it.uri().toString() == "http://test-url:8080/test?q=test1&q" })
     }
+
+    @Test
+    fun testListOfMapQueryParam() {
+        val client = compile(
+            listOf<Any>(), """
+            typealias ParamName = String
+
+            @HttpClient
+            interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              fun request(@Query q: List<Map<ParamName, String>>)
+            }
+            """.trimIndent()
+        )
+
+        onRequest("POST", "http://test-url:8080/test?q1=test1&q2=test2") { rs -> rs }
+        client.invoke<Unit>("request", listOf(mapOf("q1" to "test1"), mapOf("q2" to "test2")))
+        Mockito.verify(httpClient).execute(Mockito.argThat { it.uri().toString() == "http://test-url:8080/test?q1=test1&q2=test2" })
+    }
+
+    @Test
+    fun testListOfMapQueryParamWithConverter() {
+        val client = compile(
+            listOf<Any>(HttpClientParameterWriter<java.math.BigInteger> { "v$it" }), """
+            @HttpClient
+            interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              fun request(@Query q: List<Map<String, java.math.BigInteger>?>?)
+            }
+            """.trimIndent()
+        )
+
+        onRequest("POST", "http://test-url:8080/test?q1=v1&q") { rs -> rs }
+        client.invoke<Unit>("request", listOf(mapOf("q1" to java.math.BigInteger.ONE), null))
+        Mockito.verify(httpClient).execute(Mockito.argThat { it.uri().toString() == "http://test-url:8080/test?q1=v1&q" })
+    }
+
+    @Test
+    fun testListOfMapQueryParamListObject() {
+        val client = compile(
+            listOf<Any>(HttpClientParameterWriter<java.math.BigInteger> { "v$it" }), """
+            @HttpClient
+            interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              fun request(@Query q: List<Map<String, List<java.math.BigInteger>>>)
+            }
+            """.trimIndent()
+        )
+
+        onRequest("POST", "http://test-url:8080/test?q1=v1&q1=v10") { rs -> rs }
+        client.invoke<Unit>("request", listOf(mapOf("q1" to listOf(java.math.BigInteger.ONE, java.math.BigInteger.TEN))))
+        Mockito.verify(httpClient).execute(Mockito.argThat { it.uri().toString() == "http://test-url:8080/test?q1=v1&q1=v10" })
+    }
+
+    @Test
+    fun testMapQueryParamOfAnyValues() {
+        val client = compile(
+            listOf<Any>(), """
+            @HttpClient
+            interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              fun request(@Query map: Map<String, *>, @Query maps: List<Map<String, List<*>>>)
+            }
+            """.trimIndent()
+        )
+
+        onRequest("POST", "http://test-url:8080/test?q1=1&q2&q3=2&q3") { rs -> rs }
+        client.invoke<Unit>("request", mapOf("q1" to 1, "q2" to null), listOf(mapOf("q3" to listOf(2, null))))
+        Mockito.verify(httpClient).execute(Mockito.argThat { it.uri().toString() == "http://test-url:8080/test?q1=1&q2&q3=2&q3" })
+    }
 }

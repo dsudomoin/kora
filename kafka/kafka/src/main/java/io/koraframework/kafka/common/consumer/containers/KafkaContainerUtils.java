@@ -1,6 +1,7 @@
 package io.koraframework.kafka.common.consumer.containers;
 
 import io.koraframework.common.util.TimeUtils;
+import io.koraframework.kafka.common.consumer.telemetry.KafkaConsumerPollObservation;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.jspecify.annotations.Nullable;
@@ -8,6 +9,7 @@ import org.slf4j.Logger;
 
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -24,6 +26,17 @@ final class KafkaContainerUtils {
             .log("{} first poll for '{}' records in {}",
                 listenerLogName, records.count(), TimeUtils.tookForLogging(started));
         return records;
+    }
+
+    static void observePollFailure(Logger logger, String listenerConfig, String listenerLogName, @Nullable KafkaConsumerPollObservation observation, Exception e) {
+        if (observation != null) {
+            observation.observeError(e);
+            observation.end();
+        } else {
+            logger.atWarn()
+                .addKeyValue("listenerName", listenerConfig)
+                .log("{} failed to start poll observation", listenerLogName, e);
+        }
     }
 
     static void backOff(Logger logger, String listenerConfig, String listenerLogName, AtomicLong backoffTimeout) {
@@ -49,8 +62,32 @@ final class KafkaContainerUtils {
                     throw new RuntimeException("KafkaListener '{}' failed to start, due to timeout in {}ms".formatted(
                         listenerConfig, TimeUtils.durationForLogging(timeout)));
                 }
-            } catch (InterruptedException ignore) {
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
+        }
+    }
+
+    static boolean shutdownExecutorService(Logger logger, String listenerConfig, ExecutorService executorService, Duration shutdownAwait) {
+        boolean terminated = executorService.isTerminated();
+        if (!terminated) {
+            executorService.shutdown();
+            try {
+                logger.atDebug()
+                    .addKeyValue("listenerName", listenerConfig)
+                    .log("KafkaListener awaiting graceful shutdown...");
+                terminated = executorService.awaitTermination(shutdownAwait.toMillis(), TimeUnit.MILLISECONDS);
+                if (!terminated) {
+                    executorService.shutdownNow();
+                }
+                return terminated;
+            } catch (InterruptedException e) {
+                executorService.shutdownNow();
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        } else {
+            return true;
         }
     }
 
