@@ -176,6 +176,21 @@ public class HttpClientHeaderParametersTest extends AbstractHttpClientTest {
     }
 
     @Test
+    public void testMapHeaderParamWithWildcardCollectionValue() {
+        var client = compileClient(List.of(), """
+            @HttpClient
+            public interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              void request(@Header java.util.Map<String, ? extends java.util.Collection<String>> headers);
+            }
+            """);
+
+        onRequest("POST", "http://test-url:8080/test", rs -> rs.withCode(200));
+        client.invoke("request", Map.of("h1", List.of("a", "b")));
+        verify(httpClient).execute(argThat(r -> r.headers().getAll("h1").equals(List.of("a", "b"))));
+    }
+
+    @Test
     public void testListOfMapHeaderParamWithConverter() {
         var client = compileClient(List.of((HttpClientParameterWriter<BigInteger>) v -> "v" + v), """
             @HttpClient
