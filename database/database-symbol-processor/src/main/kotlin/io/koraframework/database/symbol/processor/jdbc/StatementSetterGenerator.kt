@@ -70,7 +70,7 @@ object StatementSetterGenerator {
                     val nativeType = JdbcNativeTypes.findNativeType(field.type.toTypeName())
                     val mapping = field.mapping.getMapping(JdbcTypes.jdbcParameterColumnMapper)
                     if (nativeType != null && mapping == null) {
-                        if (parameter.type.isMarkedNullable || field.type.isMarkedNullable) {
+                        if (parameter.type.isMarkedNullable || field.isNullable) {
                             controlFlow("%N%L%L.let", parameterName, receiverCall, field.accessor(parameter.type.isMarkedNullable || field.parentNullable)) {
                                 controlFlow("if (it == null)") {
                                     for (idx in sqlParameter.sqlIndexes) {
@@ -84,7 +84,7 @@ object StatementSetterGenerator {
                             }
                         } else {
                             for (idx in sqlParameter.sqlIndexes) {
-                                add(nativeType.bind("_stmt", "$parameterName.${field.accessor(field.isNullable && field.parentNullable)}", idx + 1)).add("\n")
+                                add(nativeType.bind("_stmt", "$parameterName.${field.accessor(false)}", idx + 1)).add("\n")
                             }
                         }
                     } else if (mapping?.mapper != null) {
