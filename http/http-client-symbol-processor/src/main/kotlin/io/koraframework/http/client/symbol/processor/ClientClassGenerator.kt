@@ -427,20 +427,15 @@ class ClientClassGenerator(private val resolver: Resolver) {
         b.add("\n\n")
         methodData.parameters.filterIsInstance<Parameter.HeaderParameter>().forEach {
             val parameterType = it.parameter.type.resolveUnaliased()
-            val literalName = it.parameter.name!!.asString()
             val nullable = parameterType.isMarkedNullable
             if (nullable) {
                 b.beginControlFlow("if (%N != null)", it.parameter.name?.asString().toString())
             }
 
-            if (parameterType.isClass(httpHeaders)) {
-                b.beginControlFlow("%L.forEach { _e -> ", literalName)
-                b.addStatement("_headers.add(_e.key, _e.value)", getConverterName(methodData, it.parameter))
-                b.endControlFlow()
-            } else if (parameterType.isMap()) {
+            if (parameterType.isMap()) {
                 addMapHeaders(b, methodData, it.parameter, parameterType, "@Header", "_k, ")
             } else {
-                addHeaderValue(b, methodData, it.parameter, parameterType, CodeBlock.of("%S, ", it.headerName))
+                addHeaderValue(b, methodData, it.parameter, parameterType, httpHeaders, CodeBlock.of("%S, ", it.headerName))
             }
 
             if (nullable) {
@@ -449,18 +444,15 @@ class ClientClassGenerator(private val resolver: Resolver) {
         }
         methodData.parameters.filterIsInstance<Parameter.CookieParameter>().forEach {
             val parameterType = it.parameter.type.resolveUnaliased()
-            val literalName = it.parameter.name!!.asString()
             val nullable = parameterType.isMarkedNullable
             if (nullable) {
                 b.beginControlFlow("if (%N != null)", it.parameter.name?.asString().toString())
             }
 
-            if (parameterType.isClass(httpCookie)) {
-                b.addStatement("_headers.add(\"Cookie\", %L.toValue())", literalName)
-            } else if (parameterType.isMap()) {
+            if (parameterType.isMap()) {
                 addMapHeaders(b, methodData, it.parameter, parameterType, "@Cookie", "\"Cookie\", _k + \"=\" + ")
             } else {
-                addHeaderValue(b, methodData, it.parameter, parameterType, CodeBlock.of("\"Cookie\", \"%L=\" + ", it.name))
+                addHeaderValue(b, methodData, it.parameter, parameterType, httpCookie, CodeBlock.of("\"Cookie\", \"%L=\" + ", it.name))
             }
 
             if (nullable) {
@@ -621,7 +613,7 @@ class ClientClassGenerator(private val resolver: Resolver) {
         b.endControlFlow().endControlFlow()
     }
 
-    private fun addHeaderValue(b: CodeBlock.Builder, methodData: MethodData, parameter: KSValueParameter, parameterType: KSType, valuePrefix: CodeBlock) {
+    private fun addHeaderValue(b: CodeBlock.Builder, methodData: MethodData, parameter: KSValueParameter, parameterType: KSType, ownType: ClassName, valuePrefix: CodeBlock) {
         var valueType = parameterType
         var literalName = parameter.name!!.asString()
         val iterable = parameterType.isCollection()
@@ -642,7 +634,13 @@ class ClientClassGenerator(private val resolver: Resolver) {
             }
         }
 
-        if (!requiresConverter(valueType)) {
+        if (valueType.isClass(ownType) && ownType == httpCookie) {
+            b.addStatement("_headers.add(\"Cookie\", %N.toValue())", literalName)
+        } else if (valueType.isClass(ownType)) {
+            b.beginControlFlow("%N.forEach { _e -> ", literalName)
+                .addStatement("_headers.add(_e.key, _e.value)")
+                .endControlFlow()
+        } else if (!requiresConverter(valueType)) {
             b.addStatement("_headers.add(%L%N%L)", valuePrefix, literalName, toStringCall(valueType))
         } else {
             b.addStatement("_headers.add(%Lthis.%N.convert(%N))", valuePrefix, getConverterName(methodData, parameter), literalName)

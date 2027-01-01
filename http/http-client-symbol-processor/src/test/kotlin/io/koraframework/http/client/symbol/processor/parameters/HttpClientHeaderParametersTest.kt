@@ -237,4 +237,19 @@ class HttpClientHeaderParametersTest : AbstractHttpClientTest() {
                 && !it.headers().has("h-nullable")
         })
     }
+
+    @Test
+    fun testListOfHttpHeadersParam() {
+        val client = compile(listOf<Any>(), """
+            @HttpClient
+            interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              fun request(@Header headers: List<io.koraframework.http.common.header.HttpHeaders>)
+            }
+            """.trimIndent())
+
+        onRequest("POST", "http://test-url:8080/test") { rs -> rs }
+        client.invoke<Unit>("request", listOf(HttpHeaders.of("h1", "test1"), HttpHeaders.of("h2", "test2")))
+        verify(httpClient).execute(argThat { it -> it.headers().getAll("h1") == listOf("test1") && it.headers().getAll("h2") == listOf("test2") })
+    }
 }

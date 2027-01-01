@@ -225,4 +225,19 @@ class HttpClientCookieParametersTest : AbstractHttpClientTest() {
         client.invoke<Unit>("request", "test1")
         verify(httpClient).execute(argThat { it -> it.headers().getFirst("Cookie") == "some-cookie-param=test1" })
     }
+
+    @Test
+    fun testListOfHttpCookieParam() {
+        val client = compile(listOf<Any>(), """
+            @HttpClient
+            interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              fun request(@Cookie cookies: List<io.koraframework.http.common.cookie.Cookie>)
+            }
+            """.trimIndent())
+
+        onRequest("POST", "http://test-url:8080/test") { rs -> rs }
+        client.invoke<Unit>("request", listOf(Cookie.of("c1", "test1"), Cookie.of("c2", "test2")))
+        verify(httpClient).execute(argThat { it -> it.headers().getAll("Cookie") == listOf("c1=test1", "c2=test2") })
+    }
 }
