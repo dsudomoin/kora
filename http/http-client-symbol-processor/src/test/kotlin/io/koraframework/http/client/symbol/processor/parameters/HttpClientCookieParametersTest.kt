@@ -255,4 +255,38 @@ class HttpClientCookieParametersTest : AbstractHttpClientTest() {
         client.invoke<Unit>("request", mapOf("c1" to Cookie.of("name", "test1")))
         verify(httpClient).execute(argThat { it -> it.headers().getAll("Cookie") == listOf("c1=test1") })
     }
+
+    @Test
+    fun testListOfMapCookieParam() {
+        val client = compile(
+            listOf<Any>(), """
+            @HttpClient
+            interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              fun request(@Cookie cookies: List<Map<String, String>>)
+            }
+            """.trimIndent()
+        )
+
+        onRequest("POST", "http://test-url:8080/test") { rs -> rs }
+        client.invoke<Unit>("request", listOf(mapOf("c1" to "test1"), mapOf("c2" to "test2")))
+        verify(httpClient).execute(argThat { it -> it.headers().getAll("Cookie") == listOf("c1=test1", "c2=test2") })
+    }
+
+    @Test
+    fun testListOfMapCookieParamWithConverter() {
+        val client = compile(
+            listOf<Any>(HttpClientParameterWriter<java.math.BigInteger> { "v$it" }), """
+            @HttpClient
+            interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              fun request(@Cookie cookies: List<Map<String, java.math.BigInteger>>)
+            }
+            """.trimIndent()
+        )
+
+        onRequest("POST", "http://test-url:8080/test") { rs -> rs }
+        client.invoke<Unit>("request", listOf(mapOf("c1" to java.math.BigInteger.ONE)))
+        verify(httpClient).execute(argThat { it -> it.headers().getAll("Cookie") == listOf("c1=v1") })
+    }
 }

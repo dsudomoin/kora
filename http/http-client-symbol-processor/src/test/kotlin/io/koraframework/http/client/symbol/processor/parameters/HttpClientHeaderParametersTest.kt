@@ -252,4 +252,55 @@ class HttpClientHeaderParametersTest : AbstractHttpClientTest() {
         client.invoke<Unit>("request", listOf(HttpHeaders.of("h1", "test1"), HttpHeaders.of("h2", "test2")))
         verify(httpClient).execute(argThat { it -> it.headers().getAll("h1") == listOf("test1") && it.headers().getAll("h2") == listOf("test2") })
     }
+
+    @Test
+    fun testListOfMapHeaderParam() {
+        val client = compile(
+            listOf<Any>(), """
+            @HttpClient
+            interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              fun request(@Header headers: List<Map<String, String>?>)
+            }
+            """.trimIndent()
+        )
+
+        onRequest("POST", "http://test-url:8080/test") { rs -> rs }
+        client.invoke<Unit>("request", listOf(mapOf("h1" to "test1"), null, mapOf("h1" to "test2")))
+        verify(httpClient).execute(argThat { it -> it.headers().getAll("h1") == listOf("test1", "test2") })
+    }
+
+    @Test
+    fun testListOfMapHeaderParamWithConverter() {
+        val client = compile(
+            listOf<Any>(HttpClientParameterWriter<java.math.BigInteger> { "v$it" }), """
+            @HttpClient
+            interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              fun request(@Header headers: List<Map<String, java.math.BigInteger>>)
+            }
+            """.trimIndent()
+        )
+
+        onRequest("POST", "http://test-url:8080/test") { rs -> rs }
+        client.invoke<Unit>("request", listOf(mapOf("h1" to java.math.BigInteger.ONE)))
+        verify(httpClient).execute(argThat { it -> it.headers().getAll("h1") == listOf("v1") })
+    }
+
+    @Test
+    fun testMapHeaderParamOfAnyValues() {
+        val client = compile(
+            listOf<Any>(), """
+            @HttpClient
+            interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              fun request(@Header map: Map<String, *>, @Header maps: List<Map<String, *>>)
+            }
+            """.trimIndent()
+        )
+
+        onRequest("POST", "http://test-url:8080/test") { rs -> rs }
+        client.invoke<Unit>("request", mapOf("h1" to 1, "h2" to null), listOf(mapOf("h3" to 2)))
+        verify(httpClient).execute(argThat { it -> it.headers().getFirst("h1") == "1" && !it.headers().has("h2") && it.headers().getFirst("h3") == "2" })
+    }
 }
