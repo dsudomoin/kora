@@ -91,8 +91,8 @@ public final class KafkaSubscribeConsumerContainer<K, V> implements GeneratedLis
                 .log("{} started in {}", listenerLogName, TimeUtils.tookForLogging(started));
 
             boolean isFirstPoll = true;
-            KafkaConsumerPollObservation observation = null;
             while (isActive.get()) {
+                KafkaConsumerPollObservation observation = null;
                 try {
                     observation = this.telemetry.observePoll();
                     final ConsumerRecords<K, V> records;
@@ -112,6 +112,10 @@ public final class KafkaSubscribeConsumerContainer<K, V> implements GeneratedLis
                     if (observation != null) {
                         observation.observeError(e);
                         observation.end();
+                    } else {
+                        logger.atWarn()
+                            .addKeyValue("listenerName", this.listenerConfig)
+                            .log("{} failed to start poll observation", listenerLogName, e);
                     }
 
                     KafkaContainerUtils.backOff(logger, this.listenerConfig, listenerLogName, backoffTimeout);

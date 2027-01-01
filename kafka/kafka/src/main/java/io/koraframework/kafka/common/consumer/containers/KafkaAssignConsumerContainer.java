@@ -211,6 +211,10 @@ public final class KafkaAssignConsumerContainer<K, V> implements GeneratedListen
                     if (observation != null) {
                         observation.observeError(e);
                         observation.end();
+                    } else {
+                        logger.atWarn()
+                            .addKeyValue("listenerName", this.listenerConfig)
+                            .log("{} failed to start poll observation", listenerLogName, e);
                     }
 
                     KafkaContainerUtils.backOff(logger, this.listenerConfig, listenerLogName, backoffTimeout);
