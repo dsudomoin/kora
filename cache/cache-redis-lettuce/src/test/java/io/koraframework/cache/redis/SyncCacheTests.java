@@ -3,6 +3,7 @@ package io.koraframework.cache.redis;
 import io.koraframework.test.redis.RedisParams;
 import io.koraframework.test.redis.RedisTestContainer;
 import io.lettuce.core.FlushMode;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -44,5 +45,19 @@ class SyncCacheTests extends AbstractSyncCacheTests {
         // then
         assertNull(disabledCache.get("3"));
         assertTrue(disabledCache.get(List.of("4")).isEmpty());
+    }
+
+    @Test
+    void failedComputeIfAbsentReportsTheCauseAsErrorType() throws Exception {
+        var meterRegistry = new SimpleMeterRegistry();
+        var meteredCache = createCache(redisParams, meterRegistry);
+        redisParams.execute(cmd -> cmd.lpush(PREFIX + ":1", "not a string value"));
+
+        assertEquals("1", meteredCache.computeIfAbsent("1", key -> "1"));
+
+        var errorTypes = meterRegistry.get("cache.operation.duration").timers().stream()
+            .map(timer -> timer.getId().getTag("error.type"))
+            .toList();
+        assertEquals(List.of("io.lettuce.core.RedisCommandExecutionException"), errorTypes);
     }
 }
