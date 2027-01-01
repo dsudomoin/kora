@@ -2,13 +2,18 @@ package io.koraframework.cache.redis;
 
 import io.koraframework.test.redis.RedisParams;
 import io.koraframework.test.redis.RedisTestContainer;
+import io.koraframework.cache.redis.telemetry.RedisCacheObservation;
 import io.lettuce.core.FlushMode;
+import io.lettuce.core.RedisCommandExecutionException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.opentelemetry.api.trace.Span;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.mockito.Mockito;
 
 import java.util.List;
+import java.util.concurrent.CompletionException;
 import java.util.Map;
 import java.util.Set;
 
@@ -59,5 +64,18 @@ class SyncCacheTests extends AbstractSyncCacheTests {
             .map(timer -> timer.getId().getTag("error.type"))
             .toList();
         assertEquals(List.of("io.lettuce.core.RedisCommandExecutionException"), errorTypes);
+    }
+
+    @Test
+    void failedComputeIfAbsentObservesTheCause() throws Exception {
+        var observation = Mockito.mock(RedisCacheObservation.class);
+        Mockito.when(observation.span()).thenReturn(Span.getInvalid());
+        var observedCache = createCache(redisParams, (configPath, cacheImpl, config) -> operation -> observation);
+
+        redisParams.execute(cmd -> cmd.lpush(PREFIX + ":1", "not a string value"));
+        assertEquals("1", observedCache.computeIfAbsent("1", key -> "1"));
+
+        Mockito.verify(observation).observeError(Mockito.any(RedisCommandExecutionException.class));
+        Mockito.verify(observation, Mockito.never()).observeError(Mockito.any(CompletionException.class));
     }
 }

@@ -280,6 +280,8 @@ public abstract class AbstractRedisCache<K, V> implements RedisCache<K, V> {
                             observation.observeValue(fromCache);
                             return fromCache;
                         }
+                    } catch (CompletionException e) {
+                        observation.observeError(e.getCause());
                     } catch (Exception e) {
                         observation.observeError(e);
                     }
@@ -297,16 +299,12 @@ public abstract class AbstractRedisCache<K, V> implements RedisCache<K, V> {
                     }
 
                     try {
-                        try {
-                            final byte[] keyAsBytes = mapKey(key);
-                            final byte[] valueAsBytes = valueMapper.write(value);
-                            if (expireAfterWriteMillis == null) {
-                                redisClient.set(keyAsBytes, valueAsBytes);
-                            } else {
-                                redisClient.psetex(keyAsBytes, valueAsBytes, expireAfterWriteMillis);
-                            }
-                        } catch (Exception e) {
-                            observation.observeError(e);
+                        final byte[] keyAsBytes = mapKey(key);
+                        final byte[] valueAsBytes = valueMapper.write(value);
+                        if (expireAfterWriteMillis == null) {
+                            redisClient.set(keyAsBytes, valueAsBytes);
+                        } else {
+                            redisClient.psetex(keyAsBytes, valueAsBytes, expireAfterWriteMillis);
                         }
                         return value;
                     } catch (CompletionException e) {
@@ -354,6 +352,8 @@ public abstract class AbstractRedisCache<K, V> implements RedisCache<K, V> {
                                 }
                             }
                         }
+                    } catch (CompletionException e) {
+                        observation.observeError(e.getCause());
                     } catch (Exception e) {
                         observation.observeError(e);
                     }
@@ -391,6 +391,8 @@ public abstract class AbstractRedisCache<K, V> implements RedisCache<K, V> {
                                 } else {
                                     redisClient.psetex(keyAndValuesAsBytes, expireAfterWriteMillis);
                                 }
+                            } catch (CompletionException e) {
+                                observation.observeError(e.getCause());
                             } catch (Exception e) {
                                 observation.observeError(e);
                             }

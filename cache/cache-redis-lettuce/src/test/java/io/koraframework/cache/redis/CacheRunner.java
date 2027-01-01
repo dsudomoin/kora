@@ -129,9 +129,12 @@ public abstract class CacheRunner extends Assertions implements LettuceRedisCach
                 return true;
             }
         };
-        return new DummyCache(getConfig(null, null), createLettuce(redisParams), (configPath, cacheImpl, config) -> telemetry.get(configPath, cacheImpl,
-            new $RedisCacheTelemetryConfig_ConfigValueMapper.RedisCacheTelemetryConfig_Impl(config.logging(), config.tracing(), metrics)),
-            stringRedisCacheKeyMapper(), stringRedisCacheValueMapper());
+        return createCache(redisParams, (configPath, cacheImpl, config) -> telemetry.get(configPath, cacheImpl,
+            new $RedisCacheTelemetryConfig_ConfigValueMapper.RedisCacheTelemetryConfig_Impl(config.logging(), config.tracing(), metrics)));
+    }
+
+    protected DummyCache createCache(RedisParams redisParams, RedisCacheTelemetryFactory telemetryFactory) throws Exception {
+        return new DummyCache(getConfig(null, null), createLettuce(redisParams), telemetryFactory, stringRedisCacheKeyMapper(), stringRedisCacheValueMapper());
     }
 
     protected DummyCache createCacheExpireWrite(RedisParams redisParams, Duration expireWrite) throws Exception {
