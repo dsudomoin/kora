@@ -4,10 +4,12 @@ import io.koraframework.http.client.common.HttpClient;
 import io.koraframework.s3.client.kora.S3Client;
 import io.koraframework.s3.client.kora.S3ClientConfig;
 import io.koraframework.s3.client.kora.S3Credentials;
+import io.koraframework.s3.client.kora.exception.S3ClientResponseException;
 import io.koraframework.s3.client.kora.telemetry.S3ClientObservation;
 import io.koraframework.s3.client.kora.telemetry.S3ClientTelemetry;
 import io.opentelemetry.api.trace.Span;
 import org.junit.jupiter.api.Named;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -43,6 +45,19 @@ class KoraS3ClientObservationTest {
     @ParameterizedTest
     @MethodSource("operations")
     void observationIsEndedWhenTheRequestCannotBeBuilt(Consumer<S3Client> operation) {
+        assertObserved(operation, IllegalArgumentException.class);
+    }
+
+    @Test
+    void s3ErrorOfTheContentWriterIsObserved() {
+        var writer = mock(S3Client.ContentWriter.class);
+        when(writer.length()).thenThrow(new S3ClientResponseException("source object is missing", 404));
+
+        assertObserved(client -> client.putObject(CREDENTIALS, "bucket", "key", null, writer), S3ClientResponseException.class);
+        assertObserved(client -> client.uploadPart(CREDENTIALS, "bucket", "key", "upload", 1, null, writer), S3ClientResponseException.class);
+    }
+
+    private static void assertObserved(Consumer<S3Client> operation, Class<? extends Exception> error) {
         var observation = mock(S3ClientObservation.class);
         when(observation.span()).thenReturn(Span.getInvalid());
         var telemetry = mock(S3ClientTelemetry.class);
@@ -53,9 +68,9 @@ class KoraS3ClientObservationTest {
         when(config.region()).thenReturn("us-east-1");
         var client = new KoraS3Client(mock(HttpClient.class), config, telemetry);
 
-        assertThatThrownBy(() -> operation.accept(client)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> operation.accept(client)).isInstanceOf(error);
 
-        verify(observation).observeError(any(IllegalArgumentException.class));
+        verify(observation).observeError(any(error));
         verify(observation).end();
     }
 }
