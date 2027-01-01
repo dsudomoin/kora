@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -49,8 +50,32 @@ final class KafkaContainerUtils {
                     throw new RuntimeException("KafkaListener '{}' failed to start, due to timeout in {}ms".formatted(
                         listenerConfig, TimeUtils.durationForLogging(timeout)));
                 }
-            } catch (InterruptedException ignore) {
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
+        }
+    }
+
+    static boolean shutdownExecutorService(Logger logger, String listenerConfig, ExecutorService executorService, Duration shutdownAwait) {
+        boolean terminated = executorService.isTerminated();
+        if (!terminated) {
+            executorService.shutdown();
+            try {
+                logger.atDebug()
+                    .addKeyValue("listenerName", listenerConfig)
+                    .log("KafkaListener awaiting graceful shutdown...");
+                terminated = executorService.awaitTermination(shutdownAwait.toMillis(), TimeUnit.MILLISECONDS);
+                if (!terminated) {
+                    executorService.shutdownNow();
+                }
+                return terminated;
+            } catch (InterruptedException e) {
+                executorService.shutdownNow();
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        } else {
+            return true;
         }
     }
 
