@@ -502,7 +502,7 @@ public class HttpClientJavaOpenapiTest extends BaseJavaOpenapiTest {
 
         var model = packageName + ".model.";
         var enumModule = cl.loadClass(model + "Shape__NestedEnumMapperModule");
-        var enumMappers = java.lang.reflect.Proxy.newProxyInstance(enumModule.getClassLoader(), new Class<?>[]{enumModule}, java.lang.reflect.InvocationHandler::invokeDefault);
+        var enumMappers = Proxy.newProxyInstance(enumModule.getClassLoader(), new Class<?>[]{enumModule}, java.lang.reflect.InvocationHandler::invokeDefault);
         var kindReader = (io.koraframework.json.common.JsonReader<?>) enumModule.getMethod("kindEnumJsonReader").invoke(enumMappers);
         assertThrows(tools.jackson.core.exc.StreamReadException.class, () -> kindReader.read(new byte[0]));
         var kind = cl.loadClass(model + "Shape$KindEnum");

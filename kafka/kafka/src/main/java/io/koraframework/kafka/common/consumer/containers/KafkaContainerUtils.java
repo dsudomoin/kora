@@ -1,6 +1,7 @@
 package io.koraframework.kafka.common.consumer.containers;
 
 import io.koraframework.common.util.TimeUtils;
+import io.koraframework.kafka.common.consumer.telemetry.KafkaConsumerPollObservation;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.jspecify.annotations.Nullable;
@@ -25,6 +26,17 @@ final class KafkaContainerUtils {
             .log("{} first poll for '{}' records in {}",
                 listenerLogName, records.count(), TimeUtils.tookForLogging(started));
         return records;
+    }
+
+    static void observePollFailure(Logger logger, String listenerConfig, String listenerLogName, @Nullable KafkaConsumerPollObservation observation, Exception e) {
+        if (observation != null) {
+            observation.observeError(e);
+            observation.end();
+        } else {
+            logger.atWarn()
+                .addKeyValue("listenerName", listenerConfig)
+                .log("{} failed to start poll observation", listenerLogName, e);
+        }
     }
 
     static void backOff(Logger logger, String listenerConfig, String listenerLogName, AtomicLong backoffTimeout) {

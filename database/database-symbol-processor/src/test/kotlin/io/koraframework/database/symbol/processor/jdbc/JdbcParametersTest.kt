@@ -495,7 +495,7 @@ class JdbcParametersTest : AbstractJdbcRepositoryTest() {
             """.trimIndent()
         )
 
-        repository.invoke<Any>("insert", new("TestEntity", java.math.BigInteger.ONE, loadClass("TestEntity\$Inner").constructors[0].newInstance(java.math.BigInteger.TWO)))
+        repository.invoke<Any>("insert", new("TestEntity", java.math.BigInteger.ONE, new("TestEntity\$Inner", java.math.BigInteger.TWO)))
         repository.invoke<Any>("insert", null)
 
         verify(mapper).set(executor.preparedStatement, 1, java.math.BigInteger.ONE)

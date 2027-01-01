@@ -206,15 +206,7 @@ public final class KafkaAssignConsumerContainer<K, V> implements GeneratedListen
                     backoffTimeout.set(config.backoffTimeout().toMillis());
                 } catch (WakeupException ignore) {
                 } catch (Exception e) {
-                    if (observation != null) {
-                        observation.observeError(e);
-                        observation.end();
-                    } else {
-                        logger.atWarn()
-                            .addKeyValue("listenerName", this.listenerConfig)
-                            .log("{} failed to start poll observation", listenerLogName, e);
-                    }
-
+                    KafkaContainerUtils.observePollFailure(logger, this.listenerConfig, listenerLogName, observation, e);
                     KafkaContainerUtils.backOff(logger, this.listenerConfig, listenerLogName, backoffTimeout);
                     break;
                 }

@@ -264,16 +264,14 @@ public class KoraS3Client implements S3Client {
                 var payloadSha256Hex = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER";
                 var headersMap = chunkedUploadHeaders(length);
                 var headers = HttpHeaders.of();
-                headersMap.forEach(headers::set);
                 if (args != null) {
                     args.writeHeadersMap(headersMap);
                     args.writeHeaders(headers);
                     if (args.contentEncoding != null) {
-                        var contentEncoding = "aws-chunked," + args.contentEncoding;
-                        headersMap.put("content-encoding", contentEncoding);
-                        headers.set("content-encoding", contentEncoding);
+                        headersMap.put("content-encoding", "aws-chunked," + args.contentEncoding);
                     }
                 }
+                headersMap.forEach(headers::set);
                 var uri = this.uriHelper.uri(bucket, key, null);
                 var signer = signer(credentials);
                 var signature = this.signRequest(signer, "PUT", uri, S3RequestSigner.EMPTY_QUERY, headersMap, payloadSha256Hex, headers);
