@@ -162,7 +162,7 @@ class KoraAppProcessor(
             .flatMap { it.getAllSuperTypes().map { it.declaration as KSClassDeclaration } + it }
             .filter { it.qualifiedName?.asString() != "kotlin.Any" }
             .toSet()
-            .toList()
+            .sortedBy { it.qualifiedName?.asString() }
         if (logger.isTraceEnabled) {
             logger.trace(
                 "Effective modules found:\n{}",
@@ -234,7 +234,7 @@ class KoraAppProcessor(
                 .filter(filterObjectMethods)
                 .forEach { innerFunc -> allComponents.add(ComponentDeclaration.fromModule(ctx, factoryModuleDecl, innerFunc)) }
         }
-        allComponents.sortedBy { it.toString() }
+        allComponents.sortWith(compareBy({ it.source.qualifiedName?.asString() }, { it.toString() }))
         // todo modules from kora app part
         val templateComponents = ArrayList<ComponentDeclaration>(allComponents.size)
         val components = ArrayList<ComponentDeclaration>(allComponents.size)
