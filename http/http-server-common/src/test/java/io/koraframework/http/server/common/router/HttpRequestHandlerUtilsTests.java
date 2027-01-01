@@ -1,6 +1,11 @@
 package io.koraframework.http.server.common.router;
 
+import io.koraframework.http.common.body.HttpBodyInput;
+import io.koraframework.http.common.header.HttpHeaders;
+import io.koraframework.http.server.common.request.SimpleHttpServerRequest;
+import io.koraframework.http.server.common.response.HttpServerResponseException;
 import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -48,5 +53,17 @@ class HttpRequestHandlerUtilsTests {
         if (expected.equals(input)) {
             Assertions.assertThat(value).isSameAs(input);
         }
+    }
+
+    @Test
+    void testRequiredStringHeaderWithoutValuesIsMissing() {
+        var request = new SimpleHttpServerRequest("localhost", "http", "GET", "/", "/", Map.of(), Map.of(), HttpHeaders.of(), List.of(), Mockito.mock(HttpBodyInput.class), 0)
+            .toBuilder()
+            .header("x-tag", List.of())
+            .build();
+
+        Assertions.assertThatThrownBy(() -> HttpRequestHandlerUtils.parseHeaderString(request, "x-tag"))
+            .isInstanceOf(HttpServerResponseException.class)
+            .hasMessage("Header 'x-tag' is required");
     }
 }
