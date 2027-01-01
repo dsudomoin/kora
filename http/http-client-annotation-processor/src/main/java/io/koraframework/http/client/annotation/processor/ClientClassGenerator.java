@@ -1062,11 +1062,14 @@ public class ClientClassGenerator {
                 }
                 if (parameter instanceof Parameter.QueryParameter queryParameter) {
                     var type = method.parameterType(queryParameter.parameter());
-                    if (CommonUtils.isMap(type)) {
-                        type = ((DeclaredType) type).getTypeArguments().get(1);
-                    }
                     if (CommonUtils.isCollection(type)) {
                         type = ((DeclaredType) type).getTypeArguments().get(0);
+                    }
+                    if (CommonUtils.isMap(type)) {
+                        type = ((DeclaredType) type).getTypeArguments().get(1);
+                        if (CommonUtils.isCollection(type)) {
+                            type = ((DeclaredType) type).getTypeArguments().get(0);
+                        }
                     }
 
                     if (requiresConverter(type)) {
@@ -1074,32 +1077,30 @@ public class ClientClassGenerator {
                     }
                 }
                 if (parameter instanceof Parameter.HeaderParameter headerParameter) {
-                    var type = method.parameterType(headerParameter.parameter());
-                    if (CommonUtils.isCollection(type)) {
-                        type = ((DeclaredType) type).getTypeArguments().get(0);
-                    } else if (CommonUtils.isMap(type)) {
-                        type = ((DeclaredType) type).getTypeArguments().get(1);
-                    }
-
-                    if (requiresConverter(type) && !ClassName.get(method.parameterType(headerParameter.parameter())).equals(httpHeaders)) {
-                        result.put(getConverterName(method, headerParameter.parameter()), getConverterTypeName(type));
-                    }
+                    addHeaderConverter(result, method, headerParameter.parameter(), httpHeaders);
                 }
                 if (parameter instanceof Parameter.CookieParameter cookieParameter) {
-                    var type = method.parameterType(cookieParameter.parameter());
-                    if (CommonUtils.isCollection(type)) {
-                        type = ((DeclaredType) type).getTypeArguments().get(0);
-                    } else if (CommonUtils.isMap(type)) {
-                        type = ((DeclaredType) type).getTypeArguments().get(1);
-                    }
-
-                    if (requiresConverter(type) && !ClassName.get(method.parameterType(cookieParameter.parameter())).equals(httpCookie)) {
-                        result.put(getConverterName(method, cookieParameter.parameter()), getConverterTypeName(type));
-                    }
+                    addHeaderConverter(result, method, cookieParameter.parameter(), httpCookie);
                 }
             }
         }
         return result;
+    }
+
+    private void addHeaderConverter(Map<String, ParameterizedTypeName> result, MethodData method, VariableElement parameter, ClassName ownType) {
+        var type = method.parameterType(parameter);
+        if (CommonUtils.isCollection(type)) {
+            type = ((DeclaredType) type).getTypeArguments().get(0);
+        }
+        if (CommonUtils.isMap(type)) {
+            type = ((DeclaredType) type).getTypeArguments().get(1);
+        } else if (ClassName.get(type).equals(ownType)) {
+            return;
+        }
+
+        if (requiresConverter(type)) {
+            result.put(getConverterName(method, parameter), getConverterTypeName(type));
+        }
     }
 
     private final Set<String> primitiveTypes = Set.of("java.lang.String", "java.lang.Integer", "java.lang.Long", "java.lang.Boolean");

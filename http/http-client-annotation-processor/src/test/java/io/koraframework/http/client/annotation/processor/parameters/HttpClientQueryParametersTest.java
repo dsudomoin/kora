@@ -7,6 +7,7 @@ import io.koraframework.http.client.annotation.processor.HttpClientAnnotationPro
 import io.koraframework.http.client.common.request.HttpClientParameterWriter;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigInteger;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -323,6 +324,21 @@ public class HttpClientQueryParametersTest extends AbstractHttpClientTest {
         onRequest("POST", "http://test-url:8080/test?q=test1&q", rs -> rs.withCode(200));
         client.invoke("request", Arrays.asList("test1", null));
         verify(httpClient).execute(argThat(r -> r.uri().toString().equals("http://test-url:8080/test?q=test1&q")));
+    }
+
+    @Test
+    public void testListOfMapQueryParameterWithConverter() {
+        var client = compileClient(List.of((HttpClientParameterWriter<BigInteger>) v -> "v" + v), """
+            @HttpClient
+            public interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              void request(@Query java.util.List<java.util.Map<String, java.math.BigInteger>> q);
+            }
+            """);
+
+        onRequest("POST", "http://test-url:8080/test?q1=v1", rs -> rs.withCode(200));
+        client.invoke("request", List.of(Map.of("q1", BigInteger.ONE)));
+        verify(httpClient).execute(argThat(r -> r.uri().toString().equals("http://test-url:8080/test?q1=v1")));
     }
 
     private static Map<String, String> mapOf(String... kv) {

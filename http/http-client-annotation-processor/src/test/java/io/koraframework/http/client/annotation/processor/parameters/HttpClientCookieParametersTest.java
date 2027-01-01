@@ -150,4 +150,19 @@ public class HttpClientCookieParametersTest extends AbstractHttpClientTest {
         client.invoke("request", Map.of("c2", "test2", "c1", "test1"));
         verify(httpClient).execute(argThat(r -> new HashSet<>(r.headers().getAll("Cookie")).equals(Set.of("c1=test1", "c2=test2"))));
     }
+
+    @Test
+    public void testListOfHttpCookieParam() {
+        var client = compileClient(List.of(), """
+            @HttpClient
+            public interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              void request(@Cookie java.util.List<io.koraframework.http.common.cookie.Cookie> cookies);
+            }
+            """);
+
+        onRequest("POST", "http://test-url:8080/test", rs -> rs.withCode(200));
+        client.invoke("request", List.of(Cookie.of("c1", "test1"), Cookie.of("c2", "test2")));
+        verify(httpClient).execute(argThat(r -> r.headers().getAll("Cookie").equals(List.of("c1=test1", "c2=test2"))));
+    }
 }

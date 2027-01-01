@@ -5,6 +5,7 @@ import io.koraframework.http.client.common.request.HttpClientParameterWriter;
 import io.koraframework.http.common.header.HttpHeaders;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigInteger;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -172,5 +173,36 @@ public class HttpClientHeaderParametersTest extends AbstractHttpClientTest {
         onRequest("POST", "http://test-url:8080/test", rs -> rs.withCode(200));
         client.invoke("request", Map.of("h1", 1));
         verify(httpClient).execute(argThat(r -> r.headers().getAll("h1").equals(List.of("1"))));
+    }
+
+    @Test
+    public void testListOfMapHeaderParamWithConverter() {
+        var client = compileClient(List.of((HttpClientParameterWriter<BigInteger>) v -> "v" + v), """
+            @HttpClient
+            public interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              void request(@Header java.util.List<java.util.Map<String, java.math.BigInteger>> headers);
+            }
+            """);
+
+        onRequest("POST", "http://test-url:8080/test", rs -> rs.withCode(200));
+        client.invoke("request", List.of(Map.of("h1", BigInteger.ONE)));
+        verify(httpClient).execute(argThat(r -> r.headers().getAll("h1").equals(List.of("v1"))));
+    }
+
+    @Test
+    public void testListOfHttpHeadersParam() {
+        var client = compileClient(List.of(), """
+            @HttpClient
+            public interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              void request(@Header java.util.List<HttpHeaders> headers);
+            }
+            """);
+
+        onRequest("POST", "http://test-url:8080/test", rs -> rs.withCode(200));
+        client.invoke("request", List.of(HttpHeaders.of("h1", "test1"), HttpHeaders.of("h2", "test2")));
+        verify(httpClient).execute(argThat(r -> r.headers().getAll("h1").equals(List.of("test1"))
+            && r.headers().getAll("h2").equals(List.of("test2"))));
     }
 }
