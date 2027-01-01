@@ -22,6 +22,7 @@ class JsonReadersTest implements JsonModule {
         assertEndOfInputFails(integerJsonReader());
         assertEndOfInputFails(stringJsonReader());
         assertEndOfInputFails(localDateJsonReader());
+        assertEndOfInputFails(byteArrayJsonReader());
         assertEndOfInputFails(uuidJsonReader());
         assertEndOfInputFails(objectJsonReader());
         assertEndOfInputFails(listJsonReader(stringJsonReader()));
