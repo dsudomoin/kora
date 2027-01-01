@@ -343,8 +343,10 @@ public class ClientClassGenerator {
         b.beginControlFlow("if($L.getKey() != null && !$L.getKey().isBlank() && $L.getValue() != null)", entry, entry, entry);
         if (requiresConverter(valueType)) {
             b.addStatement("_headers.add($Lthis.$L.convert($L.getValue()))", valuePrefix, getConverterName(methodData, parameter), entry);
-        } else {
+        } else if (String.class.getCanonicalName().equals(valueType.toString())) {
             b.addStatement("_headers.add($L$L.getValue())", valuePrefix, entry);
+        } else {
+            b.addStatement("_headers.add($L$T.toString($L.getValue()))", valuePrefix, Objects.class, entry);
         }
         b.endControlFlow().endControlFlow();
     }

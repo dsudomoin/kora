@@ -158,4 +158,19 @@ public class HttpClientHeaderParametersTest extends AbstractHttpClientTest {
         verify(httpClient).execute(argThat(r -> new HashSet<>(r.headers().getAll("h1")).equals(Set.of("test1"))));
         verify(httpClient).execute(argThat(r -> new HashSet<>(r.headers().getAll("h2")).equals(Set.of("test2"))));
     }
+
+    @Test
+    public void testMapHeaderParamWithNonStringValue() {
+        var client = compileClient(List.of(), """
+            @HttpClient
+            public interface TestClient {
+              @HttpRoute(method = "POST", path = "/test")
+              void request(@Header java.util.Map<String, Integer> headers);
+            }
+            """);
+
+        onRequest("POST", "http://test-url:8080/test", rs -> rs.withCode(200));
+        client.invoke("request", Map.of("h1", 1));
+        verify(httpClient).execute(argThat(r -> r.headers().getAll("h1").equals(List.of("1"))));
+    }
 }
